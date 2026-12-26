@@ -134,3 +134,4 @@ main{flex:1;width:100%;max-width:1080px;margin:0 auto;padding:20px 20px 40px}
  .stats{grid-template-columns:1fr 1fr}.crowntop{padding:20px;gap:16px}.crowntop .cat{width:92px}.seg button{font-size:15px;padding:8px 4px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#lg{grid-template-columns:minmax(0,1fr)}#lg .field{width:100%;max-width:440px}#lgm:empty{display:none}#lgm{color:var(--deep);font-weight:600}

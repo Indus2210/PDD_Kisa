@@ -9,10 +9,10 @@ const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { c
 
 /* ---------- сохранение (только в этом браузере) ---------- */
 const KEY = 'murpdd1';
-const fresh = () => ({ name: '', ans: {}, err: {}, fav: {}, best: {}, run: 0, maxRun: 0, days: 0, last: '', fixed: 0, exams: 0, passed: 0, sess: {}, got: {} });
+const fresh = () => ({ name: '', ans: {}, err: {}, fav: {}, best: {}, run: 0, maxRun: 0, days: 0, last: '', fixed: 0, exams: 0, passed: 0, sess: {}, got: {}, ta: {}, tf: {}, epoch: 0, lr: 0, tn: 0 });
 let st = fresh();
 try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && typeof v === 'object') st = Object.assign(fresh(), v); } catch (e) {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} touched(); };
 const day = d => { d = d || new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
 const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return day(d); };
 const streak = () => st.last === day() || st.last === yesterday() ? st.days : 0;
@@ -48,6 +48,7 @@ function checkCrowns() { for (const [id, name, , f, n] of ACH) if (!st.got[id] &
 let tt; function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2800); }
 
 function record(id, ok, doubtOnly) {
+  st.ta[id] = st.lr = Date.now();
   if (doubtOnly) { st.err[id] = 1; save(); return; }
   st.ans[id] = ok ? 1 : 0;
   if (ok) { st.run++; st.maxRun = Math.max(st.maxRun, st.run); if (st.err[id]) { delete st.err[id]; st.fixed++; } }
@@ -67,7 +68,7 @@ function make(key) {
   if (kind === 'errors') { list = shuffle(ids(st.err)); title = 'Мои ошибки'; }
   if (kind === 'fav') { list = ids(st.fav); title = 'Избранное'; }
   if (kind === 'topic') { list = range(0, 800).filter(i => Q[i].tp.includes(+arg)); title = TOPICS[arg]; }
-  const s = { key, kind, title, list, a: {}, pos: 0, done: false, show: false };
+  const s = { key, kind, title, list, a: {}, pos: 0, done: false, show: false, u: kind === 'exam' ? Date.now() : 0 };
   if (kind === 'exam') s.end = Date.now() + 20 * 60000;
   return s;
 }
@@ -80,15 +81,15 @@ const firstEmpty = () => S.list.findIndex((_, p) => !(p in S.a));
 
 function openQuiz(key) {
   S = st.sess[key];
-  if (!S || (S.done && key !== 'exam' && key[0] !== 't') || ((key === 'errors' || key === 'fav') && !Object.keys(S.a).length)) S = st.sess[key] = make(key);
+  if (!S || (S.done && key !== 'exam' && key[0] !== 't') || ((key === 'errors' || key === 'fav') && !Object.keys(S.a).length)) { const was = S; S = st.sess[key] = make(key); if (was && was.u) S.u = Date.now(); }
   tab = 'k'; save(); quiz();
 }
-function restart() { for (const k in PEEK) delete PEEK[k]; S = st.sess[S.key] = make(S.key); save(); quiz(); scrollTo(0, 0); }
+function restart() { for (const k in PEEK) delete PEEK[k]; S = st.sess[S.key] = make(S.key); S.u = Date.now(); save(); quiz(); scrollTo(0, 0); }
 
 function choose(i) {
   const p = S.pos, id = S.list[p];
   if (S.done || i >= Q[id].a.length || (p in S.a)) return;
-  S.a[p] = i; tab = 'k';
+  S.a[p] = i; S.u = Date.now(); tab = 'k';
   if (S.kind === 'exam') { const n = nextEmpty(p); if (n < 0) finishExam(); else { S.pos = n; save(); quiz(); scrollTo(0, 0); } return; }
   record(id, right(p));
   if (firstEmpty() < 0) finish();
@@ -104,7 +105,7 @@ function finish() {
 /* Правила ГАИ: 4 блока по 5. Две ошибки в одном блоке или три всего - не сдала.
    За ошибку +5 вопросов того же блока и +5 минут, в дополнительных ошибаться нельзя. */
 function finishExam(timeout) {
-  const bad = S.list.map((_, p) => p).filter(p => !right(p));
+  S.u = Date.now(); const bad = S.list.map((_, p) => p).filter(p => !right(p));
   let verdict, why = '';
   if (timeout) { verdict = false; why = 'Время вышло. На экзамене таймер не ждёт, но с каждым разом ты будешь быстрее, зайка.'; }
   else if (!S.base) {
@@ -144,6 +145,131 @@ function picSrc(q) {
     document.head.append(el);
   }
   return BLANK;
+}
+
+/* ---------- вход по нику и общий прогресс ----------
+   В базе лежит u/<ник> = { d: прогресс строкой, t: время }. Пароля нет: кто знает ник, тот его и открывает,
+   поэтому всё, что пришло из базы, проходит через clean(). */
+const CLOUD = String(window.SYNC_URL || '').trim().replace(/\/+$/, '');
+const NKEY = KEY + '-nick';
+let nick = ''; try { nick = CLOUD && localStorage.getItem(NKEY) || ''; } catch (e) {}
+let skipped = false, dirty = !!nick, busy = null, syncT, syncAt = 0, syncBad = false;
+const normNick = s => s.trim().toLowerCase().replace(/\s+/g, '_');
+const okNick = s => /^[a-zа-яё0-9_-]{3,24}$/.test(s);
+const num = (x, max = 9e15) => { x = Math.floor(Number(x)); return x > 0 ? Math.min(x, max) : 0; };
+function clean(v) {
+  const o = fresh(); if (!v || typeof v !== 'object') return o;
+  const map = (src, dst, hi, val, lo = 0) => { if (src && typeof src === 'object') for (const k of Object.keys(src)) if (/^\d+$/.test(k) && +k >= lo && +k <= hi) dst[k] = val(src[k]); };
+  map(v.ans, o.ans, 799, x => x ? 1 : 0); map(v.err, o.err, 799, () => 1); map(v.fav, o.fav, 799, () => 1);
+  map(v.ta, o.ta, 799, x => num(x)); map(v.tf, o.tf, 799, x => num(x)); map(v.best, o.best, 40, x => num(x, 20), 1);
+  for (const k of ['run', 'maxRun', 'days', 'fixed', 'exams', 'passed']) o[k] = num(v[k], 1e6);
+  for (const k of ['epoch', 'lr', 'tn']) o[k] = num(v[k]);
+  if (typeof v.name === 'string') o.name = v.name.slice(0, 24);
+  if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(v.last)) o.last = v.last;
+  for (const [id] of ACH) if (v.got && v.got[id]) o.got[id] = 1;
+  if (v.sess && typeof v.sess === 'object') for (const key of Object.keys(v.sess)) {
+    const x = v.sess[key]; if (!valid(key) || !x || !Array.isArray(x.list) || x.list.length > 800 || !x.list.every(i => Number.isInteger(i) && i >= 0 && i < 800)) continue;
+    const s = { key, kind: key.split('/')[0], title: String(x.title || '').slice(0, 120), list: x.list, a: {}, pos: num(x.pos, Math.max(0, x.list.length - 1)), done: !!x.done, show: !!x.show, u: num(x.u) };
+    map(x.a, s.a, x.list.length - 1, i => num(i, 9));
+    if (s.kind === 'exam') { s.end = num(x.end); s.pass = !!x.pass; s.why = String(x.why || '').slice(0, 300); if (x.base) { s.base = 20; s.extra = num(x.extra, 2); } }
+    o.sess[key] = s;
+  }
+  return o;
+}
+const dayNo = s => { const p = s.split('-'); return s ? Date.UTC(p[0], p[1] - 1, p[2]) / 864e5 : 0; };
+/* Слияние двух копий: по каждому вопросу побеждает более свежий ответ, рекорды берутся лучшие */
+function merge(a, b) {
+  if (a.epoch !== b.epoch) return a.epoch > b.epoch ? a : b;   // на одном из устройств прогресс стёрли
+  const o = fresh(), max = (k) => Math.max(a[k] || 0, b[k] || 0); o.epoch = a.epoch;
+  for (const id of new Set([...Object.keys(a.ans), ...Object.keys(b.ans), ...Object.keys(a.err), ...Object.keys(b.err)])) {
+    const ta = a.ta[id] || 0, tb = b.ta[id] || 0, w = ta !== tb ? (ta > tb ? a : b) : (id in a.ans) ? a : b;
+    if (id in w.ans) o.ans[id] = w.ans[id]; if (w.err[id]) o.err[id] = 1; if (ta || tb) o.ta[id] = Math.max(ta, tb);
+  }
+  for (const id of new Set([...Object.keys(a.fav), ...Object.keys(b.fav), ...Object.keys(a.tf), ...Object.keys(b.tf)])) {
+    const ta = a.tf[id] || 0, tb = b.tf[id] || 0;
+    if (ta === tb ? a.fav[id] || b.fav[id] : (ta > tb ? a : b).fav[id]) o.fav[id] = 1; if (ta || tb) o.tf[id] = Math.max(ta, tb);
+  }
+  for (const t of new Set([...Object.keys(a.best), ...Object.keys(b.best)])) o.best[t] = Math.max(a.best[t] || 0, b.best[t] || 0);
+  for (const k of ['maxRun', 'fixed', 'exams', 'passed', 'lr', 'tn']) o[k] = max(k);
+  o.run = ((a.lr || 0) >= (b.lr || 0) ? a : b).run;
+  o.name = (a.tn || 0) === (b.tn || 0) ? a.name || b.name : ((a.tn || 0) > (b.tn || 0) ? a : b).name;
+  const [x, y] = dayNo(a.last) >= dayNo(b.last) ? [a, b] : [b, a], gap = dayNo(x.last) - dayNo(y.last);
+  o.last = x.last; o.days = gap === 0 ? max('days') : gap === 1 ? Math.max(x.days, y.days + 1) : x.days;
+  Object.assign(o.got, a.got, b.got);
+  for (const k of new Set([...Object.keys(a.sess), ...Object.keys(b.sess)])) { const p = a.sess[k], q = b.sess[k]; o.sess[k] = !q || (p && (p.u || 0) >= (q.u || 0)) ? p : q; }
+  return o;
+}
+async function api(n, body, last) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 12000);
+  try {
+    const r = await fetch(CLOUD + '/u/' + encodeURIComponent(n) + '.json', body ? { method: 'PUT', body, signal: c.signal, keepalive: !!last && body.length < 30000 } : { signal: c.signal, cache: 'no-store' });
+    if (!r.ok) throw Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+const unpack = r => { if (!r || typeof r.d !== 'string') return null; try { return clean(JSON.parse(r.d)); } catch (e) { return null; } };
+const pack = () => JSON.stringify({ d: JSON.stringify(st), t: Date.now() });
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+function adopt(next) {            // подставить объединённый прогресс, не сбивая открытый билет
+  const old = S; st = next; store();
+  if (!old) return;
+  const now = st.sess[old.key];
+  if (!now) { S = null; location.hash = '#/'; return; }
+  S = now; if (now !== old && document.body.classList.contains('playing')) quiz();
+}
+/* Скачать, объединить, отправить. true = всё сохранено */
+function sync(last) {
+  if (!CLOUD || !nick) return Promise.resolve(false);
+  if (busy) return busy;
+  const who = nick; clearTimeout(syncT); syncT = 0;
+  busy = (async () => {
+    try {
+      const raw = await api(who), far = unpack(raw);
+      if (who !== nick) return false;
+      dirty = false;
+      if (far) { const before = JSON.stringify(st); const m = merge(st, far); if (JSON.stringify(m) !== before) adopt(m); }
+      if (!raw || raw.d !== JSON.stringify(st)) await api(who, pack(), last);
+      syncBad = false; syncAt = Date.now(); return true;
+    } catch (e) { dirty = true; syncBad = true; return false; }
+    finally { busy = null; if (dirty && !syncT) later(syncBad ? 30000 : 3000); syncLabel(); }
+  })();
+  return busy;
+}
+function later(ms) { if (!CLOUD || !nick) return; clearTimeout(syncT); syncT = setTimeout(() => { syncT = 0; sync(); }, ms); }
+const touched = () => { if (nick) { dirty = true; later(syncBad ? 15000 : 3000); } };
+const syncText = () => syncBad ? 'Нет связи с базой, зайка. Прогресс пока на этом устройстве, отправлю позже.' : syncAt ? 'Сохранено в ' + new Date(syncAt).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' }) : 'Сохраняю…';
+function syncLabel() { const e = $('#syncs'); if (e) e.textContent = syncText(); }
+document.addEventListener('visibilitychange', () => { if (!nick) return; if (document.hidden) { if (dirty) sync(true); } else sync().then(ok => { if (ok && !S) route(true); }); });
+addEventListener('online', () => sync());
+
+function welcome(msg, val) {
+  document.body.classList.remove('playing');
+  page(`<div class="quiz"><form class="card res" id="lg">${cat('open')}<h1>Привет, кисунь!</h1><p>Придумай ник, и прогресс будет с тобой на любом устройстве. Уже есть ник? Просто введи его.</p>
+    <div class="field"><input id="lgi" maxlength="24" autocomplete="username" autocapitalize="none" spellcheck="false" aria-label="Твой ник" placeholder="Например, kisunya_27" value="${esc(val || '')}"><button class="btn">Войти</button></div>
+    <p id="lgm" class="small" role="status">${esc(msg || '')}</p>
+    <p class="muted small">Пароля нет, малышка: кто знает твой ник, тот увидит и сможет изменить твой прогресс. Выбери необычный ник, без фамилии и телефона.</p>
+    <button type="button" class="link" data-do="skipnick">Пока без ника</button></form></div>`, 'Вход');
+  $('#lg').onsubmit = async e => {
+    e.preventDefault(); const n = normNick($('#lgi').value), b = $('#lg .btn'), say = t => { const m = $('#lgm'); if (m) m.textContent = t; };
+    if (!okNick(n)) return say('Ник: от 3 до 24 букв и цифр, ещё можно - и _');
+    b.disabled = true; say('Ищу тебя, секундочку…');
+    let raw; try { raw = await api(n); } catch (err) { b.disabled = false; return say('Не получилось связаться с базой, зайка. Попробуй ещё разок.'); }
+    if (!$('#lg')) return;
+    const far = unpack(raw);
+    if (!far) return enter(n, null);
+    page(`<div class="quiz"><div class="card res">${cat('happy')}<h1>Это ты, ${esc(n)}?</h1><p>Такой ник уже есть. Решено билетов: ${Object.keys(far.best).length}, знает вопросов: ${Object.values(far.ans).filter(Boolean).length} из 800.</p><div class="row"><button type="button" class="btn" id="yes">Да, это я</button><button type="button" class="btn lite" id="nope">Нет, другой ник</button></div></div></div>`, 'Вход');
+    $('#yes').onclick = () => enter(n, far); $('#nope').onclick = () => welcome('Придумай другой ник, этот уже занят', n);
+  };
+}
+function enter(n, far) {
+  if (far) { st.epoch = far.epoch; st = merge(st, far); }
+  nick = n; try { localStorage.setItem(NKEY, n); } catch (e) {} S = null; store(); syncAt = 0; dirty = true; sync();
+  toast(far ? 'С возвращением, ' + n : 'Запомнила тебя, ' + n);
+  if (/^#?\/?$/.test(location.hash)) route(); else location.hash = '#/';
+}
+async function leave() {
+  await busy; if (!await sync()) return toast('Нет связи, зайка. Выйди позже, а то прогресс потеряется');
+  nick = ''; clearTimeout(syncT); syncT = 0; dirty = false; st = fresh(); S = null; store(); try { localStorage.removeItem(NKEY); } catch (e) {} skipped = false; location.hash = '#/'; route();
 }
 
 /* ---------- экран вопроса ---------- */
@@ -189,7 +315,7 @@ function quiz() {
 function result() {
   const r = countRight(), n = S.list.length, bad = n - r, ex = S.kind === 'exam', ok = ex ? S.pass : bad === 0;
   const h = ex ? (S.pass ? 'Сдала, умничка!' : 'Пока не сдала, зайка') : ok ? 'Без единой ошибки, кисунь!' : r / n >= .8 ? 'Очень хорошо, малышка' : 'Начало положено, котик';
-  const tx = ex ? (S.pass ? 'В ГАИ с таким результатом тебе бы сказали «поздравляем». Повтори ещё пару раз, солнышко, чтобы наверняка.' : S.why) : ok ? 'Ни одного промаха, красотка. Можно сфоткать и отправить всем, кто сомневался.' : 'Ошибки - это просто список того, что осталось понять. Разбери их сейчас, лапочка, пока свежо.';
+  const tx = ex ? (S.pass ? 'В ГАИ с таким результатом тебе бы сказали «поздравляем». Повтори ещё пару раз, солнышко, чтобы наверняка.' : esc(S.why)) : ok ? 'Ни одного промаха, красотка. Можно сфоткать и отправить всем, кто сомневался.' : 'Ошибки - это просто список того, что осталось понять. Разбери их сейчас, лапочка, пока свежо.';
   const t = S.kind === 't' && +S.key.slice(2);
   page(`<div class="quiz"><div class="card res">${cat(ok ? 'happy' : 'think')}<h1>${h}</h1><strong>${r}/${n}</strong><p>${tx}</p><div class="row">
     ${bad ? '<button type="button" class="btn" data-do="review">Разобрать ошибки</button>' : ''}
@@ -215,9 +341,13 @@ function act(x) {
   if (x === 'again') restart();
   if (x === 'peek') { PEEK[id] = 1; quiz(); }
   if (x === 'doubt') { record(id, true, true); quiz(); toast('Добавила в ошибки, повторим, зайка'); }
-  if (x === 'fav') { if (st.fav[id]) delete st.fav[id]; else { st.fav[id] = 1; toast('Сохранила, кисунь'); } save(); quiz(); }
+  if (x === 'fav') { st.tf[id] = Date.now(); if (st.fav[id]) delete st.fav[id]; else { st.fav[id] = 1; toast('Сохранила, кисунь'); } save(); quiz(); }
   if (x === 'zoom') { const z = $('#zoom'); z.querySelector('img').src = $('.pic img').src; z.showModal(); }
-  if (x === 'reset' && confirm('Малышка, точно стереть весь прогресс, короны и ошибки? Вернуть их не получится.')) { st = fresh(); S = null; save(); route(); }
+  if (x === 'reset' && confirm('Малышка, точно стереть весь прогресс, короны и ошибки? Вернуть их не получится.')) { st = fresh(); st.epoch = Date.now(); S = null; save(); route(); }
+  if (x === 'skipnick') { skipped = true; route(); }
+  if (x === 'login') welcome();
+  if (x === 'logout') leave();
+  if (x === 'syncnow') { $('#syncs').textContent = 'Сохраняю…'; sync(); }
 }
 function go() { tab = 'k'; save(); quiz(); scrollTo(0, 0); }
 $('#zoom').addEventListener('click', () => $('#zoom').close());
@@ -239,7 +369,7 @@ const errN = () => Object.keys(st.err).length;
 
 function home() {
   const t = nextTicket(), pc = Math.floor(known() / 8), k = t && started(t);
-  page(`<div class="stack"><section class="hero"><div><h1>${st.name ? esc(st.name) + ', поехали, кисунь?' : 'ПДД простыми словами для кисунь'}</h1><p>Решай настоящие билеты, малышка. Ошиблась - не страшно, зайка, объясню так, как объяснила бы подружка.</p>
+  page(`<div class="stack"><section class="hero"><div><h1>${st.name || nick ? esc(st.name || nick) + ', поехали, кисунь?' : 'ПДД простыми словами для кисунь'}</h1><p>Решай настоящие билеты, малышка. Ошиблась - не страшно, зайка, объясню так, как объяснила бы подружка.</p>
     <a class="btn" href="${t ? '#/t/' + t : '#/exam'}">${t ? (k ? 'Продолжить билет ' : 'Решать билет ') + t : 'Пробный экзамен'}</a></div>${heroArt()}</section>
     <div class="duo"><section class="card ready">${ring(pc)}<div><h2>Готовность к экзамену</h2><p class="muted" style="margin-top:8px">${known() ? `Знаешь ${plural(known(), 'вопрос', 'вопроса', 'вопросов')} из 800, решено билетов: ${ticketsDone()} из 40` : 'Реши первый билет, солнышко, и колечко начнёт заполняться'}</p></div></section>
     <section class="card list">${item('#/errors', 'oops', 'Мои ошибки', errN() ? 'Перерешай, зайка, и они исчезнут' : 'Пока чисто, умничка', errN() || '')}${item('#/exam', 'timer', 'Экзамен как в ГАИ', '20 вопросов, 20 минут, без подсказок')}</section></div>
@@ -266,11 +396,12 @@ function crownsPage() {
     <section class="card stack"><div><h2>Короны за билеты</h2><p class="muted">Реши билет без ошибок, кисунь, и корона твоя</p></div><div class="tcr">${range(1, 40).map(t => `<a class="${st.best[t] === 20 ? 'on' : ''}" href="#/t/${t}" aria-label="Билет ${t}">${ico('crown')}${t}</a>`).join('')}</div></section></div>`, 'Короны');
 }
 function profile() {
-  page(`<div class="stack"><h1>${st.name ? esc(st.name) : 'Профиль'}</h1><section class="card stats"><div><b>${ticketsDone()}/40</b><span>билетов</span></div><div><b>${known()}/800</b><span>вопросов знаешь</span></div><div><b>${crowns()}</b><span>корон</span></div><div><b>${streak()}</b><span>дней подряд</span></div></section>
+  page(`<div class="stack"><h1>${st.name || nick ? esc(st.name || nick) : 'Профиль'}</h1><section class="card stats"><div><b>${ticketsDone()}/40</b><span>билетов</span></div><div><b>${known()}/800</b><span>вопросов знаешь</span></div><div><b>${crowns()}</b><span>корон</span></div><div><b>${streak()}</b><span>дней подряд</span></div></section>
+    ${CLOUD ? nick ? `<section class="card"><b>Твой ник: ${esc(nick)}</b><p class="muted small" id="syncs">${syncText()}</p><p class="muted small">Введи этот ник на другом устройстве, и прогресс появится там.</p><div class="row"><button type="button" class="link" data-do="syncnow">Сохранить сейчас</button><button type="button" class="link" data-do="logout">Выйти</button></div></section>` : `<section class="card"><b>Прогресс на всех устройствах</b><p class="muted small">Придумай ник, кисунь, и продолжай с телефона, планшета или компьютера.</p><button type="button" class="btn" data-do="login" style="margin-top:12px">Войти по нику</button></section>` : ''}
     <form class="card" id="nm"><label for="nmi"><b>Как тебя называть, солнышко?</b></label><div class="field"><input id="nmi" maxlength="24" autocomplete="given-name" value="${esc(st.name)}" placeholder="Кисуня"><button class="btn">Сохранить</button></div></form>
     <section class="card list">${item('#/crowns', 'crown', 'Мои короны', LEVELS[level()][1])}${item('#/errors', 'oops', 'Мои ошибки', 'Исправлено: ' + st.fixed, errN() || '')}${item('#/exam', 'timer', 'Пробные экзамены', `Сдано ${st.passed} из ${st.exams}`)}</section>
-    <section class="card"><p class="muted small">Малышка, прогресс хранится только в этом браузере. На другом телефоне или после очистки истории его не будет.</p><button type="button" class="link" data-do="reset">Стереть прогресс</button></section></div>`, 'Профиль');
-  $('#nm').onsubmit = e => { e.preventDefault(); st.name = $('#nmi').value.trim(); save(); profile(); toast('Запомнила, зайка'); };
+    <section class="card"><p class="muted small">${nick ? 'Если стереть прогресс, малышка, он пропадёт на всех устройствах с этим ником.' : 'Малышка, прогресс хранится только в этом браузере. На другом телефоне или после очистки истории его не будет.'}</p><button type="button" class="link" data-do="reset">Стереть прогресс</button></section></div>`, 'Профиль');
+  $('#nm').onsubmit = e => { e.preventDefault(); st.name = $('#nmi').value.trim(); st.tn = Date.now(); save(); profile(); toast('Запомнила, зайка'); };
 }
 const NAV = [['', 'home', 'Главная'], ['practice', 'doc', 'Билеты'], ['crowns', 'crown', 'Короны'], ['profile', 'user', 'Профиль']];
 function chrome(r) {
@@ -279,14 +410,15 @@ function chrome(r) {
   $('#top').innerHTML = `<a class="logo" href="#/">${cat('open')}Мур·ПДД</a><nav aria-label="Главное меню">${a.replace(/<svg.*?<\/svg>/g, '')}</nav>${streak() ? `<span class="streak">${ico('fire')}${plural(streak(), 'день', 'дня', 'дней')}</span>` : ''}`;
 }
 $('#foot').innerHTML = 'Неофициальный тренажёр. Вопросы: экзаменационные билеты ГАИ для категорий A, B, M (редакция базы: сентябрь 2026). Объяснения написаны простым языком и не заменяют текст ПДД.';
-function route() {
+function route(quiet) {
   const r = location.hash.replace(/^#\/?/, '');
   document.body.classList.remove('playing'); if ($('#zoom').open) $('#zoom').close();
   chrome(r);
+  if (CLOUD && !nick && !skipped && !seen()) return welcome();
   if (valid(r)) openQuiz(r);
   else { S = null; ({ practice, topics, crowns: crownsPage, profile }[r] || home)(); }
-  scrollTo(0, 0);
+  if (quiet !== true) scrollTo(0, 0);
 }
 addEventListener('hashchange', () => { route(); app.focus({ preventScroll: true }); });
-if (!Q || !Q.length) app.innerHTML = '<p class="boot">Не загрузились билеты. Проверь, что рядом лежит файл data/questions.js</p>'; else route();
+if (!Q || !Q.length) app.innerHTML = '<p class="boot">Не загрузились билеты. Проверь, что рядом лежит файл data/questions.js</p>'; else { route(); if (nick) sync().then(ok => { if (ok && !S) route(true); }); }
 })();
