@@ -25,26 +25,26 @@ const ticketCrowns = () => Object.values(st.best).filter(x => x === 20).length;
 
 /* ---------- короны ---------- */
 const ACH = [
-  ['first', 'Ой, она умеет', 'Первый верный ответик', () => known(), 1],
-  ['run5', 'Вошла во вкус', '5 верных подряд', () => st.maxRun, 5],
-  ['run10', 'Держите меня семеро', '10 верных подряд', () => st.maxRun, 10],
+  ['first', 'Первый шажок', 'Первый верный ответ', () => known(), 1],
+  ['run5', 'Поймала волну', '5 верных подряд', () => st.maxRun, 5],
+  ['run10', 'Не остановить', '10 верных подряд', () => st.maxRun, 10],
   ['run20', 'Целый билет подряд', '20 верных подряд', () => st.maxRun, 20],
-  ['run50', 'Инспектор плачет', '50 верных подряд', () => st.maxRun, 50],
+  ['run50', 'Инспектор нервничает', '50 верных подряд', () => st.maxRun, 50],
   ['t1', 'Первый билет', 'Решить любой билет до конца', ticketsDone, 1],
-  ['t10', 'Уже не блондинка', 'Решить 10 билетов', ticketsDone, 10],
-  ['t40', 'Королева билетиков', 'Решить все 40 билетов', ticketsDone, 40],
-  ['s100', 'Соточка', 'Ответить на 100 разных вопросов', seen, 100],
-  ['s800', 'Это база, детка', 'Ответить на все 800 вопросов', seen, 800],
-  ['fix10', 'Бывших не возвращаю, а ошибки - да', 'Исправить 10 ошибок', () => st.fixed, 10],
-  ['ex1', 'Все в шоке, я нет', 'Сдать пробный экзамен', () => st.passed, 1],
-  ['ex5', 'Это не везение, зай', 'Сдать пробный экзамен 5 раз', () => st.passed, 5],
-  ['d3', 'Дольше, чем с бывшим', 'Заниматься 3 дня подряд', () => st.days, 3],
-  ['d7', 'Серьёзные отношения', 'Заниматься 7 дней подряд', () => st.days, 7]
+  ['t10', 'Четверть пути', 'Решить 10 билетов', ticketsDone, 10],
+  ['t40', 'Прошла все', 'Решить все 40 билетов', ticketsDone, 40],
+  ['s100', 'Сотня', 'Ответить на 100 разных вопросов', seen, 100],
+  ['s800', 'Вся база', 'Ответить на все 800 вопросов', seen, 800],
+  ['fix10', 'Работа над ошибками', 'Исправить 10 ошибок', () => st.fixed, 10],
+  ['ex1', 'Сдала!', 'Сдать пробный экзамен', () => st.passed, 1],
+  ['ex5', 'Это не случайность', 'Сдать пробный экзамен 5 раз', () => st.passed, 5],
+  ['d3', 'Три дня вместе', 'Заниматься 3 дня подряд', () => st.days, 3],
+  ['d7', 'Неделя без прогулов', 'Заниматься 7 дней подряд', () => st.days, 7]
 ];
-const LEVELS = [[0, 'Малышка с нулём'], [5, 'Кошечка с коготками'], [15, 'Стервочка за рулём'], [30, 'Королева пробок'], [55, 'Императрица ГАИ']];
+const LEVELS = [[0, 'Котёнок'], [5, 'Кошечка'], [15, 'Леди за рулём'], [30, 'Королева дорог'], [55, 'Императрица ГАИ']];
 const crowns = () => Object.keys(st.got).length + ticketCrowns();
 const level = () => { const c = crowns(); let i = 0; LEVELS.forEach((l, k) => { if (c >= l[0]) i = k; }); return i; };
-function checkCrowns() { for (const [id, name, , f, n] of ACH) if (!st.got[id] && f() >= n) { st.got[id] = 1; toast('Коронка твоя, кисунь: ' + name); } }
+function checkCrowns() { for (const [id, name, , f, n] of ACH) if (!st.got[id] && f() >= n) { st.got[id] = 1; toast('Новая корона, малышка: ' + name); } }
 let tt; function toast(s) { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2800); }
 
 function record(id, ok, doubtOnly) {
@@ -106,18 +106,18 @@ function finish() {
 function finishExam(timeout) {
   const bad = S.list.map((_, p) => p).filter(p => !right(p));
   let verdict, why = '';
-  if (timeout) { verdict = false; why = 'Время тю-тю, зай. Таймер не мужик, ждать не будет. Давай ещё разок, но пошустрее.'; }
+  if (timeout) { verdict = false; why = 'Время вышло. На экзамене таймер не ждёт, но с каждым разом ты будешь быстрее, зайка.'; }
   else if (!S.base) {
     const per = [0, 0, 0, 0]; bad.forEach(p => per[Math.floor(p / 5)]++);
     if (!bad.length) verdict = true;
-    else if (per.some(x => x > 1)) { verdict = false; why = 'Две ошибочки в одном блоке из пяти вопросов - по правилам это сразу «не сдала». Обидно, малыш, но такое.'; }
-    else if (bad.length > 2) { verdict = false; why = 'Три ошибочки и больше - по правилам это «не сдала». Ну ты чего, котик, соберись.'; }
+    else if (per.some(x => x > 1)) { verdict = false; why = 'Две ошибки в одном блоке из пяти вопросов - по правилам это сразу «не сдала». Не грусти, малышка, ещё потренируемся.'; }
+    else if (bad.length > 2) { verdict = false; why = 'Три ошибки и больше - по правилам это «не сдала». Ничего, солнышко, в следующий раз получится.'; }
     else {
       const add = bad.flatMap(p => { const b = Math.floor(p / 5), own = Math.floor(S.list[p] / 20); let t; do t = Math.floor(Math.random() * 40); while (t === own); return range(t * 20 + b * 5, 5); });
       S.base = 20; S.list = S.list.concat(add); S.end += bad.length * 5 * 60000; S.pos = 20; S.extra = bad.length;
       save(); quiz(); scrollTo(0, 0); return;
     }
-  } else { const e = bad.filter(p => p >= S.base).length; verdict = !e; if (e) why = 'В дополнительных вопросиках ошибаться уже нельзя, ни разочка. А ты взяла и ошиблась, сладкая.'; }
+  } else { const e = bad.filter(p => p >= S.base).length; verdict = !e; if (e) why = 'В дополнительных вопросах ошибаться уже нельзя, ни разу. Ты была так близко, кисунь.'; }
   S.list.forEach((id, p) => { if (p in S.a) record(id, right(p)); });
   S.done = true; S.pass = verdict; S.why = why; S.show = true;
   st.exams++; if (verdict) st.passed++;
@@ -140,21 +140,21 @@ function picSrc(q) {
     loading[q.t] = 1;
     const el = document.createElement('script'); el.src = 'pics/' + q.t + '.js';
     el.onload = () => { const now = S && Q[S.list[S.pos]], im = $('.pic img'); if (im && now && now.i && PICS[now.t]) im.src = PICS[now.t][now.i]; };
-    el.onerror = () => { delete loading[q.t]; el.remove(); toast('Картиночка не грузится, зай, глянь интернет'); };
+    el.onerror = () => { delete loading[q.t]; el.remove(); toast('Картинка не загрузилась, зайка, проверь интернет'); };
     document.head.append(el);
   }
   return BLANK;
 }
 
 /* ---------- экран вопроса ---------- */
-const OOPS = ['Ой всё, кисунь. Садись, объясняю', 'Ну такоооое, малыш', 'Зай, ты это серьёзно?', 'Мимо, сладкая. Глазки сюда', 'Алё, котик, ну ты чего', 'Я сейчас так глазки закатила, крошка', 'Булочка, это была педаль не та', 'Капец, лапуль. Но я тебя спасу'];
-const YAY = ['Ну нифига себе, малышка!', 'Вау, кисунь, а ты могёшь', 'Верно, зай. Я почти не удивилась', 'Вся в меня, сладкая', 'Правильно, котик. Можно в сторис', 'Умничка, целую в лобик', 'Так, а кто тут самая умная булочка?'];
+const OOPS = ['Ой, не туда, кисунь. Сейчас разберёмся', 'Почти, малышка! Давай покажу', 'Ничего страшного, зайка, смотри', 'На этом многие спотыкаются, солнышко', 'Мимо, котик, но сейчас всё поймёшь', 'Не расстраивайся, лапочка, объясню', 'Чуть-чуть не угадала, сладкая'];
+const YAY = ['Умничка, кисунь, верно!', 'Да, малышка! Так и есть', 'В точку, зайка', 'Верно, солнышко, так держать', 'Красотка, правильно', 'Горжусь тобой, котик', 'Всё верно, лапочка'];
 const backTo = () => S.kind === 'topic' ? '#/topics' : S.kind === 'exam' ? '#/' : '#/practice';
 
 function quiz() {
   document.body.classList.add('playing');
   if (!S.list.length) {
-    page(`<div class="quiz"><div class="card res">${cat('happy')}<h1>${S.kind === 'fav' ? 'Пустенько, зай' : 'Ни одной ошибочки!'}</h1><p>${S.kind === 'fav' ? 'Ткни сердечко у вопросика, малыш, и он прибежит сюда.' : 'Подозрительно, кисунь. Но когда ошибёшься, вопросик сам прилетит сюда на повтор.'}</p><a class="btn" href="#/practice">К билетам</a></div></div>`, S.title); return;
+    page(`<div class="quiz"><div class="card res">${cat('happy')}<h1>${S.kind === 'fav' ? 'Пока пусто, зайка' : 'Ошибок нет, умничка!'}</h1><p>${S.kind === 'fav' ? 'Нажми сердечко у вопроса, малышка, и он появится здесь.' : 'Когда ошибёшься, кисунь, вопрос сам прилетит сюда, чтобы его можно было перерешать.'}</p><a class="btn" href="#/practice">К билетам</a></div></div>`, S.title); return;
   }
   if (S.show) return result();
   const p = S.pos, id = S.list[p], q = Q[id], n = S.list.length, exam = S.kind === 'exam' && !S.done;
@@ -166,10 +166,10 @@ function quiz() {
     return `<button type="button" class="a ${c}" data-a="${i}" ${shown || p in S.a ? 'disabled' : ''}><i>${c === 'ok' ? ico('ok') : c === 'no' ? ico('no') : i + 1}</i>${word}<span>${esc(t)}</span></button>`;
   }).join('');
   let exp = '';
-  if (shown && good && !PEEK[id]) exp = `<section class="card exp good"><header>${cat('happy')}<div><h3>${YAY[id % YAY.length]}</h3><div class="row"><button type="button" class="link" data-do="peek">Почему так?</button>${st.err[id] ? '<span class="muted small" style="align-self:center">Повторим в ошибочках, зай</span>' : '<button type="button" class="link" data-do="doubt">Я наугад ткнула</button>'}</div></div></header></section>`;
-  else if (shown) exp = `<section class="card exp ${good ? 'good' : ''}"><header>${cat(good ? 'happy' : 'think')}<div><h3>${good ? YAY[id % YAY.length] : mine === undefined ? 'Не успела ответить, копушка' : OOPS[id % OOPS.length]}</h3>${good ? '' : `<p class="muted small">${st.err[id] ? 'Вопросик ждёт тебя в «Моих ошибках», не сбежишь' : 'Эту ошибочку ты уже исправила, горжусь'}</p>`}</div></header>
+  if (shown && good && !PEEK[id]) exp = `<section class="card exp good"><header>${cat('happy')}<div><h3>${YAY[id % YAY.length]}</h3><div class="row"><button type="button" class="link" data-do="peek">Почему так?</button>${st.err[id] ? '<span class="muted small" style="align-self:center">Вернёмся к нему в ошибках, зайка</span>' : '<button type="button" class="link" data-do="doubt">Я угадала</button>'}</div></div></header></section>`;
+  else if (shown) exp = `<section class="card exp ${good ? 'good' : ''}"><header>${cat(good ? 'happy' : 'think')}<div><h3>${good ? YAY[id % YAY.length] : mine === undefined ? 'Ты не успела ответить, малышка' : OOPS[id % OOPS.length]}</h3>${good ? '' : `<p class="muted small">${st.err[id] ? 'Вопрос ждёт тебя в «Моих ошибках», кисунь' : 'Эту ошибку ты уже исправила, умничка'}</p>`}</div></header>
     <div class="seg"><button type="button" data-tab="k" aria-pressed="${tab === 'k'}">Для кисуни</button><button type="button" data-tab="r" aria-pressed="${tab === 'r'}">По ПДД</button></div>
-    <p class="body">${esc(tab === 'k' ? q.k : q.r)}</p>${tab === 'k' ? `<p class="hook"><b>Запиши на ладошке, малыш</b>${esc(q.m)}</p>` : ''}</section>`;
+    <p class="body">${esc(tab === 'k' ? q.k : q.r)}</p>${tab === 'k' ? `<p class="hook"><b>Запоминалка для малышки</b>${esc(q.m)}</p>` : ''}</section>`;
   const allDone = S.done || firstEmpty() < 0, last = p === n - 1;
   const nav = exam ? `<button type="button" class="btn lite" data-do="skip">Пропустить пока</button>`
     : allDone && last ? `<button type="button" class="btn" data-do="result">Итоги</button>`
@@ -178,7 +178,7 @@ function quiz() {
     <div class="qtop"><a class="round" href="${backTo()}" aria-label="Выйти">${ico('back')}</a><h1>${esc(S.title)} · ${p + 1} из ${n}</h1>
       ${exam ? `<span class="clock" role="timer">${clock(S.end - Date.now())}</span>` : `<button type="button" class="round ${st.fav[id] ? 'on' : ''}" data-do="fav" aria-pressed="${!!st.fav[id]}" aria-label="Сохранить вопрос">${ico('heart')}</button>`}</div>
     ${n <= 130 ? `<div class="nums">${S.list.map((_, j) => `<button type="button" class="${cls(j)}" data-go="${j}" ${j === p ? 'aria-current="true"' : ''} aria-label="Вопрос ${j + 1}">${j + 1}</button>`).join('')}</div>` : `<div class="bar"><i style="width:${Object.keys(S.a).length / n * 100}%"></i></div>`}
-    ${exam && S.extra ? `<p class="note">${S.extra === 1 ? 'Одна ошибка была' : 'Две ошибки были'}, поэтому вот ${S.extra * 5} дополнительных вопросов. Тут уже без промахов, кисунь. Выдохни, губки подкрась и вперёд.</p>` : ''}
+    ${exam && S.extra ? `<p class="note">${S.extra === 1 ? 'Одна ошибка была' : 'Две ошибки были'}, поэтому вот ${S.extra * 5} дополнительных вопросов. Здесь уже без промахов. Дыши, зайка, ты справишься.</p>` : ''}
     ${S.done && S.kind === 't' ? `<p class="note">Билет решён: ${countRight()} из 20. <button type="button" class="link" data-do="again">Решить заново</button></p>` : ''}
     ${q.i ? `<button type="button" class="pic" data-do="zoom" aria-label="Увеличить картинку"><img src="${picSrc(q)}" width="604" height="225" alt="Дорожная ситуация к вопросу"></button>` : ''}
     <div class="card q"><p>Билет ${q.t} · вопрос ${q.n}</p><h2>${esc(q.q)}</h2></div>
@@ -188,8 +188,8 @@ function quiz() {
 }
 function result() {
   const r = countRight(), n = S.list.length, bad = n - r, ex = S.kind === 'exam', ok = ex ? S.pass : bad === 0;
-  const h = ex ? (S.pass ? 'Сдала, стервочка!' : 'Не сдала, малыш') : ok ? 'Ни одной ошибочки, богиня!' : r / n >= .8 ? 'Ну почти красотка' : 'Ну такоооое, зай';
-  const tx = ex ? (S.pass ? 'Инспектор в шоке, бывший в слезах, ты в короне. Повтори ещё пару разиков, сладкая, чтобы наверняка.' : S.why) : ok ? 'Ни одного промаха, кисунь! Скринь и кидай всем, кто говорил «женщина за рулём».' : 'Не реви, тушь потечёт. Разбери ошибочки прямо сейчас, пока свеженькие, и будешь самая умная, котик.';
+  const h = ex ? (S.pass ? 'Сдала, умничка!' : 'Пока не сдала, зайка') : ok ? 'Без единой ошибки, кисунь!' : r / n >= .8 ? 'Очень хорошо, малышка' : 'Начало положено, котик';
+  const tx = ex ? (S.pass ? 'В ГАИ с таким результатом тебе бы сказали «поздравляем». Повтори ещё пару раз, солнышко, чтобы наверняка.' : S.why) : ok ? 'Ни одного промаха, красотка. Можно сфоткать и отправить всем, кто сомневался.' : 'Ошибки - это просто список того, что осталось понять. Разбери их сейчас, лапочка, пока свежо.';
   const t = S.kind === 't' && +S.key.slice(2);
   page(`<div class="quiz"><div class="card res">${cat(ok ? 'happy' : 'think')}<h1>${h}</h1><strong>${r}/${n}</strong><p>${tx}</p><div class="row">
     ${bad ? '<button type="button" class="btn" data-do="review">Разобрать ошибки</button>' : ''}
@@ -214,10 +214,10 @@ function act(x) {
   if (x === 'review') { S.show = false; S.pos = Math.max(0, S.list.findIndex((_, p) => !right(p))); go(); }
   if (x === 'again') restart();
   if (x === 'peek') { PEEK[id] = 1; quiz(); }
-  if (x === 'doubt') { record(id, true, true); quiz(); toast('Честная какая. Закинула в ошибочки, зай'); }
-  if (x === 'fav') { if (st.fav[id]) delete st.fav[id]; else { st.fav[id] = 1; toast('Припрятала, кисунь'); } save(); quiz(); }
+  if (x === 'doubt') { record(id, true, true); quiz(); toast('Добавила в ошибки, повторим, зайка'); }
+  if (x === 'fav') { if (st.fav[id]) delete st.fav[id]; else { st.fav[id] = 1; toast('Сохранила, кисунь'); } save(); quiz(); }
   if (x === 'zoom') { const z = $('#zoom'); z.querySelector('img').src = $('.pic img').src; z.showModal(); }
-  if (x === 'reset' && confirm('Малыш, ты уверена? Сотру весь прогресс, короны и ошибки. Вернуть их не получится.')) { st = fresh(); S = null; save(); route(); }
+  if (x === 'reset' && confirm('Малышка, точно стереть весь прогресс, короны и ошибки? Вернуть их не получится.')) { st = fresh(); S = null; save(); route(); }
 }
 function go() { tab = 'k'; save(); quiz(); scrollTo(0, 0); }
 $('#zoom').addEventListener('click', () => $('#zoom').close());
@@ -239,11 +239,11 @@ const errN = () => Object.keys(st.err).length;
 
 function home() {
   const t = nextTicket(), pc = Math.floor(known() / 8), k = t && started(t);
-  page(`<div class="stack"><section class="hero"><div><h1>${st.name ? esc(st.name) + ', погнали, детка?' : 'ПДД для самых красивых'}</h1><p>Решай настоящие билетики, кисунь. Ошибёшься - закачу глазки, но всё объясню. Я ж не зверь, малыш.</p>
+  page(`<div class="stack"><section class="hero"><div><h1>${st.name ? esc(st.name) + ', поехали, кисунь?' : 'ПДД простыми словами для кисунь'}</h1><p>Решай настоящие билеты, малышка. Ошиблась - не страшно, зайка, объясню так, как объяснила бы подружка.</p>
     <a class="btn" href="${t ? '#/t/' + t : '#/exam'}">${t ? (k ? 'Продолжить билет ' : 'Решать билет ') + t : 'Пробный экзамен'}</a></div>${heroArt()}</section>
-    <div class="duo"><section class="card ready">${ring(pc)}<div><h2>Готовность к экзамену</h2><p class="muted" style="margin-top:8px">${known() ? `Знаешь ${plural(known(), 'вопрос', 'вопроса', 'вопросов')} из 800, решено билетов: ${ticketsDone()} из 40` : 'Пока нолик, зай. Реши билетик, и колечко начнёт заполняться'}</p></div></section>
-    <section class="card list">${item('#/errors', 'oops', 'Мои ошибки', errN() ? 'Перерешай их, малыш, и они исчезнут' : 'Чистенько, как мой новый маникюр', errN() || '')}${item('#/exam', 'timer', 'Экзамен как в ГАИ', '20 вопросов, 20 минут, глазки строить некому')}</section></div>
-    <section class="card list">${item('#/practice', 'doc', 'Все билеты', '40 билетов по 20 вопросов')}${item('#/topics', 'sign', 'По темам', 'Значки, перекрёсточки, полосочки и всё такое')}${item('#/train', 'book', 'Тренировка', '20 случайных вопросов с разбором')}${item('#/marathon', 'road', 'Марафон', 'Все 800 подряд. Можно выйти на маникюр и вернуться')}</section></div>`);
+    <div class="duo"><section class="card ready">${ring(pc)}<div><h2>Готовность к экзамену</h2><p class="muted" style="margin-top:8px">${known() ? `Знаешь ${plural(known(), 'вопрос', 'вопроса', 'вопросов')} из 800, решено билетов: ${ticketsDone()} из 40` : 'Реши первый билет, солнышко, и колечко начнёт заполняться'}</p></div></section>
+    <section class="card list">${item('#/errors', 'oops', 'Мои ошибки', errN() ? 'Перерешай, зайка, и они исчезнут' : 'Пока чисто, умничка', errN() || '')}${item('#/exam', 'timer', 'Экзамен как в ГАИ', '20 вопросов, 20 минут, без подсказок')}</section></div>
+    <section class="card list">${item('#/practice', 'doc', 'Все билеты', '40 билетов по 20 вопросов')}${item('#/topics', 'sign', 'По темам', 'Знаки, перекрёстки, разметка и остальное')}${item('#/train', 'book', 'Тренировка', '20 случайных вопросов с разбором')}${item('#/marathon', 'road', 'Марафон', 'Все 800 подряд, можно выйти и вернуться')}</section></div>`);
 }
 function practice() {
   const fav = Object.keys(st.fav).length; let body;
@@ -251,7 +251,7 @@ function practice() {
     <div class="plates">${range(1, 40).map(t => { const b = st.best[t], s = started(t); return `<a class="plate ${b === 20 ? 'done' : b !== undefined ? 'part' : s || t === nt ? 'go' : ''}" href="#/t/${t}" aria-label="Билет ${t}"><b>${String(t).padStart(2, '0')}</b><span>билет<em>${b !== undefined ? b + '/20' : s ? s + '/20' : 'ПДД'}</em></span></a>`; }).join('')}</div>`; }
   else { const list = ids(filter === 'err' ? st.err : st.fav), url = filter === 'err' ? '#/errors' : '#/fav';
     body = list.length ? `<a class="btn" href="${url}" style="justify-self:start">${filter === 'err' ? 'Перерешать' : 'Решать'} ${plural(list.length, 'вопрос', 'вопроса', 'вопросов')}</a><section class="card list">${list.map(i => `<div class="it"><span class="tx"><b>${esc(Q[i].q)}</b><span>Билет ${Q[i].t} · вопрос ${Q[i].n}</span></span></div>`).join('')}</section>`
-      : `<div class="card res">${cat('happy')}<h2>${filter === 'err' ? 'Ошибочек нет, ну ты даёшь' : 'Пустенько, малыш'}</h2><p class="muted">${filter === 'err' ? 'Каждый промах прилетит сюда на повтор, зай, я всё записываю.' : 'Жми сердечко у вопросика, к которому хочешь вернуться.'}</p></div>`; }
+      : `<div class="card res">${cat('happy')}<h2>${filter === 'err' ? 'Ошибок нет, умничка' : 'Пока пусто, зайка'}</h2><p class="muted">${filter === 'err' ? 'Каждый неверный ответ попадёт сюда на повтор, малышка.' : 'Жми сердечко, кисунь, у вопроса, к которому хочешь вернуться.'}</p></div>`; }
   const seg = (k, t, n) => `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${t} ${n}</button>`;
   page(`<div class="stack"><h1>Практика</h1><section class="card list">${item('#/exam', 'timer', 'Экзамен как в ГАИ', '20 вопросов, 20 минут')}${item('#/train', 'book', 'Тренировка', '20 случайных вопросов с разбором')}${item('#/marathon', 'road', 'Марафон', 'Все 800 вопросов', st.sess.marathon ? Object.keys(st.sess.marathon.a).length + ' / 800' : '')}${item('#/topics', 'sign', 'Темы ПДД', TOPICS.length + ' разделов')}</section>
     <div class="seg">${seg('all', 'Билеты', 40)}${seg('err', 'Ошибки', errN())}${seg('fav', 'Избранное', fav)}</div>${body}</div>`, 'Билеты');
@@ -261,16 +261,16 @@ function topics() {
 }
 function crownsPage() {
   const c = crowns(), l = level(), nx = LEVELS[l + 1];
-  page(`<div class="stack"><h1>Мои короны</h1><section class="crowntop">${cat('happy')}<div><h2>${LEVELS[l][1]}</h2><p>${plural(c, 'корона', 'короны', 'корон')} из 55</p><div class="bar" style="background:#fff"><i style="width:${nx ? (c - LEVELS[l][0]) / (nx[0] - LEVELS[l][0]) * 100 : 100}%"></i></div><p class="small">${nx ? `До уровня «${nx[1]}» осталось: ${nx[0] - c}` : 'Выше некуда, богиня'}</p></div></section>
+  page(`<div class="stack"><h1>Мои короны</h1><section class="crowntop">${cat('happy')}<div><h2>${LEVELS[l][1]}</h2><p>${plural(c, 'корона', 'короны', 'корон')} из 55</p><div class="bar" style="background:#fff"><i style="width:${nx ? (c - LEVELS[l][0]) / (nx[0] - LEVELS[l][0]) * 100 : 100}%"></i></div><p class="small">${nx ? `До уровня «${nx[1]}» осталось: ${nx[0] - c}` : 'Выше некуда, красотка, это вершина'}</p></div></section>
     <section class="card list">${ACH.map(([id, n, d, f, m]) => `<div class="it ${st.got[id] ? '' : 'off'}"><span class="chip">${ico('crown')}</span><span class="tx"><b>${n}</b><span>${d}</span></span>${st.got[id] ? '<span class="pill ok">Получена</span>' : `<span class="pill">${Math.min(f(), m)} / ${m}</span>`}</div>`).join('')}</section>
-    <section class="card stack"><div><h2>Короны за билеты</h2><p class="muted">Реши билетик без ошибок, кисунь, и коронка твоя</p></div><div class="tcr">${range(1, 40).map(t => `<a class="${st.best[t] === 20 ? 'on' : ''}" href="#/t/${t}" aria-label="Билет ${t}">${ico('crown')}${t}</a>`).join('')}</div></section></div>`, 'Короны');
+    <section class="card stack"><div><h2>Короны за билеты</h2><p class="muted">Реши билет без ошибок, кисунь, и корона твоя</p></div><div class="tcr">${range(1, 40).map(t => `<a class="${st.best[t] === 20 ? 'on' : ''}" href="#/t/${t}" aria-label="Билет ${t}">${ico('crown')}${t}</a>`).join('')}</div></section></div>`, 'Короны');
 }
 function profile() {
   page(`<div class="stack"><h1>${st.name ? esc(st.name) : 'Профиль'}</h1><section class="card stats"><div><b>${ticketsDone()}/40</b><span>билетов</span></div><div><b>${known()}/800</b><span>вопросов знаешь</span></div><div><b>${crowns()}</b><span>корон</span></div><div><b>${streak()}</b><span>дней подряд</span></div></section>
-    <form class="card" id="nm"><label for="nmi"><b>Как тебя звать, красотка?</b></label><div class="field"><input id="nmi" maxlength="24" autocomplete="given-name" value="${esc(st.name)}" placeholder="Кисуня"><button class="btn">Сохранить</button></div></form>
+    <form class="card" id="nm"><label for="nmi"><b>Как тебя называть, солнышко?</b></label><div class="field"><input id="nmi" maxlength="24" autocomplete="given-name" value="${esc(st.name)}" placeholder="Кисуня"><button class="btn">Сохранить</button></div></form>
     <section class="card list">${item('#/crowns', 'crown', 'Мои короны', LEVELS[level()][1])}${item('#/errors', 'oops', 'Мои ошибки', 'Исправлено: ' + st.fixed, errN() || '')}${item('#/exam', 'timer', 'Пробные экзамены', `Сдано ${st.passed} из ${st.exams}`)}</section>
-    <section class="card"><p class="muted small">Прогресс хранится только в этом браузере, малыш. На другом телефончике или после очистки истории его не будет.</p><button type="button" class="link" data-do="reset">Стереть прогресс</button></section></div>`, 'Профиль');
-  $('#nm').onsubmit = e => { e.preventDefault(); st.name = $('#nmi').value.trim(); save(); profile(); toast('Запомнила, сладкая'); };
+    <section class="card"><p class="muted small">Малышка, прогресс хранится только в этом браузере. На другом телефоне или после очистки истории его не будет.</p><button type="button" class="link" data-do="reset">Стереть прогресс</button></section></div>`, 'Профиль');
+  $('#nm').onsubmit = e => { e.preventDefault(); st.name = $('#nmi').value.trim(); save(); profile(); toast('Запомнила, зайка'); };
 }
 const NAV = [['', 'home', 'Главная'], ['practice', 'doc', 'Билеты'], ['crowns', 'crown', 'Короны'], ['profile', 'user', 'Профиль']];
 function chrome(r) {
