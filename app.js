@@ -148,12 +148,22 @@ function picSrc(q) {
 }
 
 /* ---------- вход по нику и общий прогресс ----------
-   В базе лежит u/<ник> = { d: прогресс строкой, t: время }. Пароля нет: кто знает ник, тот его и открывает,
-   поэтому всё, что пришло из базы, проходит через clean(). */
+   n/<ник> = true: ник занят. p/<ключ> = { d: прогресс строкой, t: время }, где ключ считается из ника и пароля.
+   Правила базы не дают смотреть список ключей, поэтому без пароля прогресс не найти. Сам пароль не хранится и не отправляется.
+   Всё, что пришло из базы, проходит через clean(). */
 const CLOUD = String(window.SYNC_URL || '').trim().replace(/\/+$/, '');
 const NKEY = KEY + '-nick';
 let nick = ''; try { nick = CLOUD && localStorage.getItem(NKEY) || ''; } catch (e) {}
-let skipped = false, dirty = !!nick, busy = null, syncT, syncAt = 0, syncBad = false;
+const PKEY = KEY + '-key';
+let pkey = '', oldNick = '';
+try { pkey = nick && localStorage.getItem(PKEY) || ''; } catch (e) {}
+if (!/^[0-9a-f]{64}$/.test(pkey)) { oldNick = nick; nick = pkey = ''; }   // ник из версии без пароля: попросим пароль
+async function derive(n, pw) {
+  const e = new TextEncoder(), k = await crypto.subtle.importKey('raw', e.encode(pw.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const b = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: e.encode('murpdd:' + n), iterations: 600000 }, k, 256);
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+let dirty = !!nick, busy = null, syncT, syncAt = 0, syncBad = false;
 const normNick = s => s.trim().toLowerCase().replace(/\s+/g, '_');
 const okNick = s => /^[a-zа-яё0-9_-]{3,24}$/.test(s);
 const num = (x, max = 9e15) => { x = Math.floor(Number(x)); return x > 0 ? Math.min(x, max) : 0; };
@@ -199,10 +209,10 @@ function merge(a, b) {
   for (const k of new Set([...Object.keys(a.sess), ...Object.keys(b.sess)])) { const p = a.sess[k], q = b.sess[k]; o.sess[k] = !q || (p && (p.u || 0) >= (q.u || 0)) ? p : q; }
   return o;
 }
-async function api(n, body, last) {
+async function api(path, body, last) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 12000);
   try {
-    const r = await fetch(CLOUD + '/u/' + encodeURIComponent(n) + '.json', body ? { method: 'PUT', body, signal: c.signal, keepalive: !!last && body.length < 30000 } : { signal: c.signal, cache: 'no-store' });
+    const r = await fetch(CLOUD + '/' + path + '.json', body ? { method: 'PUT', body, signal: c.signal, keepalive: !!last && body.length < 30000 } : { signal: c.signal, cache: 'no-store' });
     if (!r.ok) throw Error('HTTP ' + r.status);
     return await r.json();
   } finally { clearTimeout(t); }
@@ -224,11 +234,11 @@ function sync(last) {
   const who = nick; clearTimeout(syncT); syncT = 0;
   busy = (async () => {
     try {
-      const raw = await api(who), far = unpack(raw);
+      const raw = await api('p/' + pkey), far = unpack(raw);
       if (who !== nick) return false;
       dirty = false;
       if (far) { const before = JSON.stringify(st); const m = merge(st, far); if (JSON.stringify(m) !== before) adopt(m); }
-      if (!raw || raw.d !== JSON.stringify(st)) await api(who, pack(), last);
+      if (!raw || raw.d !== JSON.stringify(st)) await api('p/' + pkey, pack(), last);
       syncBad = false; syncAt = Date.now(); return true;
     } catch (e) { dirty = true; syncBad = true; return false; }
     finally { busy = null; if (dirty && !syncT) later(syncBad ? 30000 : 3000); syncLabel(); }
@@ -242,34 +252,51 @@ function syncLabel() { const e = $('#syncs'); if (e) e.textContent = syncText();
 document.addEventListener('visibilitychange', () => { if (!nick) return; if (document.hidden) { if (dirty) sync(true); } else sync().then(ok => { if (ok && !S) route(true); }); });
 addEventListener('online', () => sync());
 
+const failText = e => e && /HTTP 40[13]/.test(e.message) ? 'База не пускает, зайка. Похоже, в ней ещё не обновили правила.' : 'Не получилось связаться с базой, зайка. Попробуй ещё разок.';
+const nickPath = n => 'n/' + encodeURIComponent(n);
 function welcome(msg, val) {
   document.body.classList.remove('playing');
-  page(`<div class="quiz"><form class="card res" id="lg">${cat('open')}<h1>Привет, кисунь!</h1><p>Придумай ник, и прогресс будет с тобой на любом устройстве. Уже есть ник? Просто введи его.</p>
-    <div class="field"><input id="lgi" maxlength="24" autocomplete="username" autocapitalize="none" spellcheck="false" aria-label="Твой ник" placeholder="Например, kisunya_27" value="${esc(val || '')}"><button class="btn">Войти</button></div>
-    <p id="lgm" class="small" role="status">${esc(msg || '')}</p>
-    <p class="muted small">Пароля нет, малышка: кто знает твой ник, тот увидит и сможет изменить твой прогресс. Выбери необычный ник, без фамилии и телефона.</p>
-    <button type="button" class="link" data-do="skipnick">Пока без ника</button></form></div>`, 'Вход');
+  page(`<div class="quiz"><form class="card res" id="lg">${cat('open')}<h1>Привет, кисунь!</h1><p>${oldNick ? 'Теперь профиль под паролем. Придумай его, малышка, и твой прогресс с этого устройства сохранится.' : seen() ? 'Теперь заниматься можно только со своим профилем. Введи ник и пароль или придумай новые, и прогресс с этого устройства сохранится.' : 'Введи ник и пароль, и прогресс будет с тобой на любом устройстве. Если ты здесь впервые, просто придумай их.'}</p>
+    <div class="login"><label for="lgi">Ник</label><input id="lgi" maxlength="24" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="kisunya_27" value="${esc(val || oldNick)}">
+    <label for="lgp">Пароль</label><input id="lgp" type="password" maxlength="100" autocomplete="current-password" placeholder="От 8 символов"><button class="btn">Войти</button></div>
+    <p id="lgm" class="small" role="status">${esc(msg || '')}</p></form></div>`, 'Вход');
   $('#lg').onsubmit = async e => {
-    e.preventDefault(); const n = normNick($('#lgi').value), b = $('#lg .btn'), say = t => { const m = $('#lgm'); if (m) m.textContent = t; };
+    e.preventDefault(); const n = normNick($('#lgi').value), pw = $('#lgp').value, b = $('#lg .btn'), form = $('#lg'), say = t => { const m = $('#lgm'); if (m) m.textContent = t; };
     if (!okNick(n)) return say('Ник: от 3 до 24 букв и цифр, ещё можно - и _');
-    b.disabled = true; say('Ищу тебя, секундочку…');
-    let raw; try { raw = await api(n); } catch (err) { b.disabled = false; return say('Не получилось связаться с базой, зайка. Попробуй ещё разок.'); }
-    if (!$('#lg')) return;
-    const far = unpack(raw);
-    if (!far) return enter(n, null);
-    page(`<div class="quiz"><div class="card res">${cat('happy')}<h1>Это ты, ${esc(n)}?</h1><p>Такой ник уже есть. Решено билетов: ${Object.keys(far.best).length}, знает вопросов: ${Object.values(far.ans).filter(Boolean).length} из 800.</p><div class="row"><button type="button" class="btn" id="yes">Да, это я</button><button type="button" class="btn lite" id="nope">Нет, другой ник</button></div></div></div>`, 'Вход');
-    $('#yes').onclick = () => enter(n, far); $('#nope').onclick = () => welcome('Придумай другой ник, этот уже занят', n);
+    if (pw.length < 8) return say('Пароль нужен от 8 символов, малышка');
+    b.disabled = true; say('Проверяю, секундочку…');
+    let key, taken, raw;
+    try { key = await derive(n, pw); [taken, raw] = await Promise.all([api(nickPath(n)), api('p/' + key)]); } catch (err) { b.disabled = false; return say(failText(err)); }
+    if ($('#lg') !== form) return;
+    if (raw) return enter(n, key, unpack(raw));
+    if (taken) { b.disabled = false; $('#lgp').value = ''; $('#lgp').focus(); return say('Такой ник уже есть, но пароль не подошёл, зайка. Проверь пароль или придумай другой ник.'); }
+    signup(n, pw, key);
   };
 }
-function enter(n, far) {
+function signup(n, pw, key) {
+  page(`<div class="quiz"><form class="card res" id="su">${cat('happy')}<h1>Новый профиль</h1><p>Ника <b>${esc(n)}</b> ещё нет, создаём? Повтори пароль, кисунь, чтобы не было опечатки.</p>
+    <div class="login"><input type="text" autocomplete="username" value="${esc(n)}" hidden><label for="sup">Пароль ещё раз</label><input id="sup" type="password" maxlength="100" autocomplete="new-password"><button class="btn">Создать профиль</button></div>
+    <p id="sum" class="small" role="status"></p><p class="muted small">Запиши пароль, малышка: восстановить его не получится. И не бери тот, что стоит у тебя на почте или в банке.</p>
+    <button type="button" class="link" id="suback">Назад</button></form></div>`, 'Новый профиль');
+  $('#suback').onclick = () => welcome('', n);
+  $('#su').onsubmit = async e => {
+    e.preventDefault(); const say = t => { const m = $('#sum'); if (m) m.textContent = t; }, b = $('#su .btn'), form = $('#su');
+    if ($('#sup').value !== pw) return say('Пароли не совпали, зайка. Попробуй ещё раз.');
+    b.disabled = true; say('Создаю…');
+    try { await api('p/' + key, pack()); await api(nickPath(n), 'true'); }   // сначала прогресс, потом занимаем ник
+    catch (err) { b.disabled = false; return say(failText(err)); }
+    if ($('#su') === form) enter(n, key, null);
+  };
+}
+function enter(n, key, far) {
   if (far) { st.epoch = far.epoch; st = merge(st, far); }
-  nick = n; try { localStorage.setItem(NKEY, n); } catch (e) {} S = null; store(); syncAt = 0; dirty = true; sync();
+  nick = n; pkey = key; oldNick = ''; try { localStorage.setItem(NKEY, n); localStorage.setItem(PKEY, key); } catch (e) {} S = null; store(); syncAt = 0; dirty = true; sync();
   toast(far ? 'С возвращением, ' + n : 'Запомнила тебя, ' + n);
   if (/^#?\/?$/.test(location.hash)) route(); else location.hash = '#/';
 }
 async function leave() {
   await busy; if (!await sync()) return toast('Нет связи, зайка. Выйди позже, а то прогресс потеряется');
-  nick = ''; clearTimeout(syncT); syncT = 0; dirty = false; st = fresh(); S = null; store(); try { localStorage.removeItem(NKEY); } catch (e) {} skipped = false; location.hash = '#/'; route();
+  nick = pkey = ''; clearTimeout(syncT); syncT = 0; dirty = false; st = fresh(); S = null; store(); try { localStorage.removeItem(NKEY); localStorage.removeItem(PKEY); } catch (e) {} location.hash = '#/'; route();
 }
 
 /* ---------- экран вопроса ---------- */
@@ -344,8 +371,6 @@ function act(x) {
   if (x === 'fav') { st.tf[id] = Date.now(); if (st.fav[id]) delete st.fav[id]; else { st.fav[id] = 1; toast('Сохранила, кисунь'); } save(); quiz(); }
   if (x === 'zoom') { const z = $('#zoom'); z.querySelector('img').src = $('.pic img').src; z.showModal(); }
   if (x === 'reset' && confirm('Малышка, точно стереть весь прогресс, короны и ошибки? Вернуть их не получится.')) { st = fresh(); st.epoch = Date.now(); S = null; save(); route(); }
-  if (x === 'skipnick') { skipped = true; route(); }
-  if (x === 'login') welcome();
   if (x === 'logout') leave();
   if (x === 'syncnow') { $('#syncs').textContent = 'Сохраняю…'; sync(); }
 }
@@ -397,7 +422,7 @@ function crownsPage() {
 }
 function profile() {
   page(`<div class="stack"><h1>${st.name || nick ? esc(st.name || nick) : 'Профиль'}</h1><section class="card stats"><div><b>${ticketsDone()}/40</b><span>билетов</span></div><div><b>${known()}/800</b><span>вопросов знаешь</span></div><div><b>${crowns()}</b><span>корон</span></div><div><b>${streak()}</b><span>дней подряд</span></div></section>
-    ${CLOUD ? nick ? `<section class="card"><b>Твой ник: ${esc(nick)}</b><p class="muted small" id="syncs">${syncText()}</p><p class="muted small">Введи этот ник на другом устройстве, и прогресс появится там.</p><div class="row"><button type="button" class="link" data-do="syncnow">Сохранить сейчас</button><button type="button" class="link" data-do="logout">Выйти</button></div></section>` : `<section class="card"><b>Прогресс на всех устройствах</b><p class="muted small">Придумай ник, кисунь, и продолжай с телефона, планшета или компьютера.</p><button type="button" class="btn" data-do="login" style="margin-top:12px">Войти по нику</button></section>` : ''}
+    ${nick ? `<section class="card"><b>Твой ник: ${esc(nick)}</b><p class="muted small" id="syncs">${syncText()}</p><p class="muted small">Введи этот ник и пароль на другом устройстве, и прогресс появится там.</p><div class="row"><button type="button" class="link" data-do="syncnow">Сохранить сейчас</button><button type="button" class="link" data-do="logout">Выйти</button></div></section>` : ''}
     <form class="card" id="nm"><label for="nmi"><b>Как тебя называть, солнышко?</b></label><div class="field"><input id="nmi" maxlength="24" autocomplete="given-name" value="${esc(st.name)}" placeholder="Кисуня"><button class="btn">Сохранить</button></div></form>
     <section class="card list">${item('#/crowns', 'crown', 'Мои короны', LEVELS[level()][1])}${item('#/errors', 'oops', 'Мои ошибки', 'Исправлено: ' + st.fixed, errN() || '')}${item('#/exam', 'timer', 'Пробные экзамены', `Сдано ${st.passed} из ${st.exams}`)}</section>
     <section class="card"><p class="muted small">${nick ? 'Если стереть прогресс, малышка, он пропадёт на всех устройствах с этим ником.' : 'Малышка, прогресс хранится только в этом браузере. На другом телефоне или после очистки истории его не будет.'}</p><button type="button" class="link" data-do="reset">Стереть прогресс</button></section></div>`, 'Профиль');
@@ -414,7 +439,8 @@ function route(quiet) {
   const r = location.hash.replace(/^#\/?/, '');
   document.body.classList.remove('playing'); if ($('#zoom').open) $('#zoom').close();
   chrome(r);
-  if (CLOUD && !nick && !skipped && !seen()) return welcome();
+  document.body.classList.toggle('locked', !!CLOUD && !nick);
+  if (CLOUD && !nick) { S = null; return welcome(); }   // без входа доступен только экран входа
   if (valid(r)) openQuiz(r);
   else { S = null; ({ practice, topics, crowns: crownsPage, profile }[r] || home)(); }
   if (quiet !== true) scrollTo(0, 0);
